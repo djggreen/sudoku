@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Sudoku</title>
+<style>
+  body { margin: 0; padding: 4px; background: #fff; color: #000; font-family: Georgia, serif; }
+  #wrap { max-width: 560px; margin: 0 auto; text-align: center; }
+  h1 { font-size: 20px; margin: 0; display: inline; }
+  #sub { font-size: 15px; display: inline; margin-left: 8px; }
+  #picker { margin-top: 4px; } #picker a { display: inline-block; padding: 3px 8px; margin: 1px; border: 2px solid #000; color: #000; text-decoration: none; font-size: 16px; }
+  #picker a.on { background: #000; color: #fff; }
+  table.grid { border-collapse: collapse; margin: 4px auto; border: 4px solid #000; }
+  table.grid td { width: 52px; height: 52px; border: 1px solid #000; padding: 0; text-align: center; vertical-align: middle; font-size: 30px; font-family: Arial, sans-serif; }
+  table.grid td.c2, table.grid td.c5 { border-right: 4px solid #000; }
+  table.grid tr.r2 td, table.grid tr.r5 td { border-bottom: 4px solid #000; }
+  td.given { font-weight: bold; }
+  td.user { font-style: italic; }
+  .nl { display: block; line-height: 1; font-size: 0.5em; font-weight: bold; font-style: normal; white-space: nowrap; }
+  .nl span { display: inline-block; width: 1.05em; text-align: center; }
+  td.sel { background: #000; color: #fff; }
+  td.wrong { text-decoration: line-through; }
+  td.wrong.sel { color: #fff; }
+  table.pad { border-collapse: separate; border-spacing: 3px; margin: 0 auto; }
+  table.pad td { width: 56px; height: 52px; border: 3px solid #000; font-size: 28px; font-family: Arial, sans-serif; font-weight: bold; text-align: center; }
+  table.pad td.wide { font-size: 18px; }
+  #msg { font-size: 16px; min-height: 20px; margin: 2px 0; font-weight: bold; }
+  #tools a.on { background: #000 !important; color: #fff !important; }
+  #tools a { display: inline-block; padding: 5px 12px; margin: 2px; border: 2px solid #000; color: #000; text-decoration: none; font-size: 17px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div><h1>Daily Sudoku</h1><span id="sub"></span></div>
+  <div id="picker"></div>
+  <table class="grid" id="grid"></table>
+  <div id="msg"></div>
+  <table class="pad" id="pad"></table>
+  <div id="tools">
+    <a href="#" id="notesBtn" onclick="toggleNotes(); return false;">Notes: off</a>
+    <a href="#" onclick="checkBoard(); return false;">Check</a>
+    <a href="#" onclick="clearMine(); return false;">Clear mine</a>
+    <a href="#" onclick="hint(); return false;">Hint</a>
+  </div>
+</div>
+<script>
+var BASES = [{"level": "Easy", "p": "012794800590000070000120000268010050009050020705900080400200510021070490903800062", "s": "612794835594683271387125946268417359149358627735962184476239518821576493953841762"}, {"level": "Easy", "p": "030000584804300600006800030080406107000000896065189200320071400158900002000000910", "s": "231697584874315629596842731983426157412753896765189243329571468158964372647238915"}, {"level": "Easy", "p": "005327001200089570000105603000800009040002800190004006814096350070400000006208097", "s": "465327981231689574789145623523861749647932815198574236814796352972453168356218497"}, {"level": "Easy", "p": "970400351001700029060002004010058402584070000090000500000527046020060935058090000", "s": "972486351841735629365912784713658492584279163296143578139527846427861935658394217"}, {"level": "Medium", "p": "014095006060000098000203100048900000000000009000006205690070810300080904400309002", "s": "714895326263714598859263147548927631126538479937146285695472813372681954481359762"}, {"level": "Medium", "p": "078025030040870000500009001000000054407000000609400100080100045004503097700080006", "s": "178625439943871562562349781821736954457918623639452178386197245214563897795284316"}, {"level": "Medium", "p": "000580001000000056000917420950830000007000200000009085120300678000060500060700910", "s": "243586791791243856586917423954832167837651249612479385125394678479168532368725914"}, {"level": "Medium", "p": "700095301900003000600800050058970600029000100000301890801700940006000000500060020", "s": "742695381985213467613847259158974632329586174467321895831752946276439518594168723"}, {"level": "Hard", "p": "100000075060007008200000164000000000000300280803209040010600030600540700080900000", "s": "198426375364157928257893164521784693946315287873269541415672839639548712782931456"}, {"level": "Hard", "p": "100400070300000200004020000006700100010039740008004000040000810002591000500048000", "s": "129463578367185294854927361496752183215839746738614952943276815682591437571348629"}, {"level": "Hard", "p": "403000079050000410020007000600080007005796000200000100000060005080035700000970800", "s": "463518279758629413129347658634281597815796342297453186371864925982135764546972831"}, {"level": "Hard", "p": "020003006000009840600000135002000013010300000040700050090000000050040090460952000", "s": "824513976135679842679284135982465713517328469346791258798136524253847691461952387"}];
+function getDay() {
+  var m = /[?&]d=(\d{8})/.exec(window.location.search || '');
+  if (m) return m[1];
+  var n = new Date(), mo = n.getMonth() + 1, d = n.getDate();
+  return '' + n.getFullYear() + (mo < 10 ? '0' : '') + mo + (d < 10 ? '0' : '') + d;
+}
+var DAY = getDay();
+var seed = (parseInt(DAY, 10) % 2147483646) + 1;
+function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+function shuffled(a) { a = a.slice(0); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function orderOf3() { var bands = shuffled([0, 1, 2]), out = []; for (var b = 0; b < 3; b++) { var w = shuffled([0, 1, 2]); for (var k = 0; k < 3; k++) out.push(bands[b] * 3 + w[k]); } return out; }
+function transform(base) {
+  var digits = shuffled([1, 2, 3, 4, 5, 6, 7, 8, 9]), rows = orderOf3(), cols = orderOf3(), flip = rnd() < 0.5;
+  function map(str) {
+    var o = '';
+    for (var r = 0; r < 9; r++) for (var c = 0; c < 9; c++) {
+      var rr = rows[r], cc = cols[c];
+      if (flip) { var t = rr; rr = cc; cc = t; }
+      var v = parseInt(str.charAt(rr * 9 + cc), 10);
+      o += v ? digits[v - 1] : '0';
+    }
+    return o;
+  }
+  return { level: base.level, p: map(base.p), s: map(base.s) };
+}
+function pickLevel(level, count) {
+  var list = [], i;
+  for (i = 0; i < BASES.length; i++) if (BASES[i].level == level) list.push(BASES[i]);
+  list = shuffled(list);
+  var out = [];
+  for (i = 0; i < count; i++) out.push(transform(list[i]));
+  return out;
+}
+var PUZZLES = pickLevel('Easy', 2).concat(pickLevel('Medium', 2), pickLevel('Hard', 1));
+function dayLabel() {
+  var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return months[parseInt(DAY.substr(4, 2), 10) - 1] + ' ' + parseInt(DAY.substr(6, 2), 10);
+}
+var cur = 0, board = [], sel = -1, wrong = {}, notes = [], noteMode = false;
+
+function storeGet(k) { try { return window.localStorage ? localStorage.getItem(k) : null; } catch (e) { return null; } }
+function storeSet(k, v) { try { if (window.localStorage) localStorage.setItem(k, v); } catch (e) {} }
+
+function el(id) { return document.getElementById(id); }
+
+function buildGrid() {
+  var g = el('grid'), html = '';
+  for (var r = 0; r < 9; r++) {
+    html += '<tr class="r' + r + '">';
+    for (var c = 0; c < 9; c++) {
+      var i = r * 9 + c;
+      html += '<td id="c' + i + '" class="c' + c + '" onclick="pick(' + i + ')"></td>';
+    }
+    html += '</tr>';
+  }
+  g.innerHTML = html;
+  var p = el('pad'), ph = '<tr>';
+  for (var n = 1; n <= 9; n++) {
+    ph += '<td onclick="put(' + n + ')">' + n + '</td>';
+  }
+  ph += '<td class="wide" onclick="put(0)">&#x2715;</td></tr>';
+  p.innerHTML = ph;
+}
+
+
+function fit() {
+  var W = window.innerWidth || document.documentElement.clientWidth || 600;
+  var H = window.innerHeight || document.documentElement.clientHeight || 800;
+  var c = Math.floor(Math.min((W - 24) / 9.3, (H - 150) / 10.4));
+  if (c < 24) c = 24; if (c > 70) c = 70;
+  var i, tds = el('grid').getElementsByTagName('td');
+  for (i = 0; i < tds.length; i++) { tds[i].style.width = c + 'px'; tds[i].style.height = c + 'px'; tds[i].style.fontSize = Math.floor(c * 0.58) + 'px'; }
+  var p = Math.floor((Math.min(W, c * 9 + 20) - 40) / 10);
+  var pds = el('pad').getElementsByTagName('td');
+  for (i = 0; i < pds.length; i++) { pds[i].style.width = p + 'px'; pds[i].style.height = Math.floor(c * 0.95) + 'px'; pds[i].style.fontSize = Math.floor(c * 0.5) + 'px'; }
+}
+
+function buildPicker() {
+  var h = '';
+  for (var i = 0; i < PUZZLES.length; i++) {
+    h += '<a href="#" class="' + (i == cur ? 'on' : '') + '" onclick="load(' + i + '); return false;">' + (i + 1) + ' ' + PUZZLES[i].level + '</a>';
+  }
+  el('picker').innerHTML = h;
+}
+
+function load(n) {
+  cur = n; sel = -1; wrong = {};
+  var saved = storeGet('sudoku_' + n + '_' + PUZZLES[n].p);
+  board = [];
+  for (var i = 0; i < 81; i++) {
+    var v = saved ? parseInt(saved.charAt(i), 10) : parseInt(PUZZLES[n].p.charAt(i), 10);
+    board.push(isNaN(v) ? 0 : v);
+  }
+  notes = [];
+  var sn = storeGet('sudokunotes_' + n + '_' + PUZZLES[n].p), parts = sn ? sn.split(',') : [];
+  for (i = 0; i < 81; i++) notes.push(parts[i] || '');
+  el('sub').innerHTML = dayLabel() + ' &middot; ' + (n + 1) + ' of ' + PUZZLES.length + ' &middot; ' + PUZZLES[n].level;
+  el('msg').innerHTML = 'Tap a square, then a number.';
+  buildPicker();
+  drawAll();
+}
+
+function isGiven(i) { return PUZZLES[cur].p.charAt(i) != '0'; }
+
+function drawCell(i) {
+  var td = el('c' + i), r = Math.floor(i / 9), c = i % 9;
+  var cls = 'c' + c;
+  if (isGiven(i)) cls += ' given'; else if (board[i]) cls += ' user';
+  if (i == sel) cls += ' sel';
+  if (wrong[i]) cls += ' wrong';
+  td.className = cls;
+  td.innerHTML = board[i] ? board[i] : (notes[i] ? noteHtml(notes[i]) : '&nbsp;');
+}
+
+function noteHtml(s) {
+  var h = '';
+  for (var n = 1; n <= 9; n++) {
+    if (n % 3 == 1) h += '<span class="nl">';
+    h += '<span>' + (s.indexOf(n) >= 0 ? n : '&nbsp;') + '</span>';
+    if (n % 3 == 0) h += '</span>';
+  }
+  return h;
+}
+
+function toggleNotes() {
+  noteMode = !noteMode;
+  el('notesBtn').className = noteMode ? 'on' : '';
+  el('notesBtn').innerHTML = noteMode ? 'Notes: ON' : 'Notes: off';
+  el('msg').innerHTML = noteMode ? 'Notes on: numbers go in small.' : 'Notes off: numbers are answers.';
+}
+
+function clearPeerNotes(i, n) {
+  var r = Math.floor(i / 9), c = i % 9;
+  for (var k = 0; k < 81; k++) {
+    var kr = Math.floor(k / 9), kc = k % 9;
+    var peer = kr == r || kc == c || (Math.floor(kr / 3) == Math.floor(r / 3) && Math.floor(kc / 3) == Math.floor(c / 3));
+    if (peer && k != i && notes[k] && notes[k].indexOf(n) >= 0) {
+      notes[k] = notes[k].replace('' + n, '');
+      drawCell(k);
+    }
+  }
+}
+
+function putNote(n) {
+  if (board[sel]) { el('msg').innerHTML = 'Erase the answer first to add notes.'; return; }
+  var s = notes[sel], out = '';
+  for (var k = 1; k <= 9; k++) {
+    var has = s.indexOf(k) >= 0;
+    if (k == n) has = !has;
+    if (has) out += k;
+  }
+  notes[sel] = out;
+  drawCell(sel);
+  save();
+}
+
+function drawAll() { for (var i = 0; i < 81; i++) drawCell(i); }
+
+function pick(i) {
+  if (isGiven(i)) { el('msg').innerHTML = 'That square is part of the puzzle.'; return; }
+  var old = sel; sel = i;
+  if (old >= 0) drawCell(old);
+  drawCell(i);
+  el('msg').innerHTML = '&nbsp;';
+}
+
+function save() { storeSet('sudoku_' + cur + '_' + PUZZLES[cur].p, board.join('')); storeSet('sudokunotes_' + cur + '_' + PUZZLES[cur].p, notes.join(',')); }
+
+function put(n) {
+  if (sel < 0) { el('msg').innerHTML = 'Tap a square first.'; return; }
+  if (noteMode && n) { putNote(n); return; }
+  if (n || !board[sel]) notes[sel] = '';
+  board[sel] = n;
+  if (n) clearPeerNotes(sel, n);
+  delete wrong[sel];
+  drawCell(sel);
+  save();
+  if (n) checkDone();
+}
+
+function checkDone() {
+  var s = PUZZLES[cur].s;
+  for (var i = 0; i < 81; i++) { if (board[i] != parseInt(s.charAt(i), 10)) return; }
+  el('msg').innerHTML = 'Solved! Nice work.';
+}
+
+function checkBoard() {
+  var s = PUZZLES[cur].s, bad = 0, empty = 0;
+  wrong = {};
+  for (var i = 0; i < 81; i++) {
+    if (!board[i]) { empty++; continue; }
+    if (board[i] != parseInt(s.charAt(i), 10)) { wrong[i] = true; bad++; }
+  }
+  drawAll();
+  if (bad) el('msg').innerHTML = bad + ' wrong (crossed out).';
+  else if (empty) el('msg').innerHTML = 'No mistakes so far. ' + empty + ' to go.';
+  else el('msg').innerHTML = 'Solved! Nice work.';
+}
+
+function clearMine() {
+  for (var i = 0; i < 81; i++) if (!isGiven(i)) { board[i] = 0; notes[i] = ''; }
+  wrong = {}; save(); drawAll();
+  el('msg').innerHTML = 'Your numbers and notes were cleared.';
+}
+
+function hint() {
+  var s = PUZZLES[cur].s, i = sel;
+  if (i < 0 || isGiven(i) || board[i] == parseInt(s.charAt(i), 10)) {
+    i = -1;
+    for (var k = 0; k < 81; k++) { if (board[k] != parseInt(s.charAt(k), 10)) { i = k; break; } }
+  }
+  if (i < 0) { el('msg').innerHTML = 'Nothing left to hint.'; return; }
+  board[i] = parseInt(s.charAt(i), 10); notes[i] = ''; clearPeerNotes(i, board[i]); delete wrong[i];
+  var old = sel; sel = i; if (old >= 0) drawCell(old);
+  drawCell(i); save();
+  el('msg').innerHTML = 'Filled one square for you.';
+  checkDone();
+}
+
+buildGrid();
+fit();
+load(0);
+window.onresize = fit;
+</script>
+</body>
+</html>
