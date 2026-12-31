@@ -19,7 +19,12 @@
   td.user { font-style: italic; }
   .nl { display: block; line-height: 1; font-size: 0.5em; font-weight: bold; font-style: normal; white-space: nowrap; }
   .nl span { display: inline-block; width: 1.05em; text-align: center; }
+  td.line { background: #ddd; }
+  td.same { font-weight: 900; -webkit-text-stroke: 2px #000; }
+  .nl span.same { background: #000; color: #fff; }
   td.sel { background: #000; color: #fff; }
+  td.sel.same { -webkit-text-stroke: 1px #fff; }
+  td.sel .nl span.same { background: #fff; color: #000; }
   td.wrong { text-decoration: line-through; }
   td.wrong.sel { color: #fff; }
   table.pad { border-collapse: separate; border-spacing: 3px; margin: 0 auto; }
@@ -84,7 +89,7 @@ function dayLabel() {
   var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   return months[parseInt(DAY.substr(4, 2), 10) - 1] + ' ' + parseInt(DAY.substr(6, 2), 10);
 }
-var cur = 0, board = [], sel = -1, wrong = {}, notes = [], noteMode = false;
+var cur = 0, board = [], sel = -1, hl = 0, wrong = {}, notes = [], noteMode = false;
 
 function storeGet(k) { try { return window.localStorage ? localStorage.getItem(k) : null; } catch (e) { return null; } }
 function storeSet(k, v) { try { if (window.localStorage) localStorage.setItem(k, v); } catch (e) {} }
@@ -132,7 +137,7 @@ function buildPicker() {
 }
 
 function load(n) {
-  cur = n; sel = -1; wrong = {};
+  cur = n; sel = -1; hl = 0; wrong = {};
   var saved = storeGet('sudoku_' + n + '_' + PUZZLES[n].p);
   board = [];
   for (var i = 0; i < 81; i++) {
@@ -150,21 +155,25 @@ function load(n) {
 
 function isGiven(i) { return PUZZLES[cur].p.charAt(i) != '0'; }
 
+var drawn = [];
 function drawCell(i) {
   var td = el('c' + i), r = Math.floor(i / 9), c = i % 9;
   var cls = 'c' + c;
   if (isGiven(i)) cls += ' given'; else if (board[i]) cls += ' user';
   if (i == sel) cls += ' sel';
+  else if (sel >= 0 && (r == Math.floor(sel / 9) || c == sel % 9)) cls += ' line';
+  if (hl && board[i] == hl) cls += ' same';
   if (wrong[i]) cls += ' wrong';
-  td.className = cls;
-  td.innerHTML = board[i] ? board[i] : (notes[i] ? noteHtml(notes[i]) : '&nbsp;');
+  var html = board[i] ? '' + board[i] : (notes[i] ? noteHtml(notes[i]) : '&nbsp;');
+  if (td.className != cls) td.className = cls;
+  if (drawn[i] !== html) { td.innerHTML = html; drawn[i] = html; }
 }
 
 function noteHtml(s) {
   var h = '';
   for (var n = 1; n <= 9; n++) {
     if (n % 3 == 1) h += '<span class="nl">';
-    h += '<span>' + (s.indexOf(n) >= 0 ? n : '&nbsp;') + '</span>';
+    h += '<span' + (n == hl && s.indexOf(n) >= 0 ? ' class="same"' : '') + '>' + (s.indexOf(n) >= 0 ? n : '&nbsp;') + '</span>';
     if (n % 3 == 0) h += '</span>';
   }
   return h;
@@ -190,7 +199,7 @@ function clearPeerNotes(i, n) {
 }
 
 function putNote(n) {
-  if (board[sel]) { el('msg').innerHTML = 'Erase the answer first to add notes.'; return; }
+  if (board[sel]) { drawAll(); el('msg').innerHTML = 'Erase the answer first to add notes.'; return; }
   var s = notes[sel], out = '';
   for (var k = 1; k <= 9; k++) {
     var has = s.indexOf(k) >= 0;
@@ -198,30 +207,30 @@ function putNote(n) {
     if (has) out += k;
   }
   notes[sel] = out;
-  drawCell(sel);
+  drawAll();
   save();
 }
 
 function drawAll() { for (var i = 0; i < 81; i++) drawCell(i); }
 
 function pick(i) {
-  if (isGiven(i)) { el('msg').innerHTML = 'That square is part of the puzzle.'; return; }
-  var old = sel; sel = i;
-  if (old >= 0) drawCell(old);
-  drawCell(i);
+  sel = i; hl = board[i];
+  drawAll();
   el('msg').innerHTML = '&nbsp;';
 }
 
 function save() { storeSet('sudoku_' + cur + '_' + PUZZLES[cur].p, board.join('')); storeSet('sudokunotes_' + cur + '_' + PUZZLES[cur].p, notes.join(',')); }
 
 function put(n) {
-  if (sel < 0) { el('msg').innerHTML = 'Tap a square first.'; return; }
+  hl = n;
+  if (sel < 0) { drawAll(); el('msg').innerHTML = 'Tap a square first.'; return; }
+  if (isGiven(sel)) { drawAll(); el('msg').innerHTML = 'That square is part of the puzzle.'; return; }
   if (noteMode && n) { putNote(n); return; }
   if (n || !board[sel]) notes[sel] = '';
   board[sel] = n;
   if (n) clearPeerNotes(sel, n);
   delete wrong[sel];
-  drawCell(sel);
+  drawAll();
   save();
   if (n) checkDone();
 }
@@ -247,7 +256,7 @@ function checkBoard() {
 
 function clearMine() {
   for (var i = 0; i < 81; i++) if (!isGiven(i)) { board[i] = 0; notes[i] = ''; }
-  wrong = {}; save(); drawAll();
+  wrong = {}; hl = sel >= 0 ? board[sel] : 0; save(); drawAll();
   el('msg').innerHTML = 'Your numbers and notes were cleared.';
 }
 
@@ -259,8 +268,8 @@ function hint() {
   }
   if (i < 0) { el('msg').innerHTML = 'Nothing left to hint.'; return; }
   board[i] = parseInt(s.charAt(i), 10); notes[i] = ''; clearPeerNotes(i, board[i]); delete wrong[i];
-  var old = sel; sel = i; if (old >= 0) drawCell(old);
-  drawCell(i); save();
+  sel = i; hl = board[i];
+  drawAll(); save();
   el('msg').innerHTML = 'Filled one square for you.';
   checkDone();
 }
